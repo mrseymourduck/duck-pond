@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Duck Pond</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #1a0b2e;
+            font-family: 'Press Start 2P', cursive;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            image-rendering: pixelated; 
+        }
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1; 
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10; 
+            pointer-events: none; 
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        #score-display {
+            position: absolute;
+            top: 10%;
+            font-size: 2rem;
+            color: #ffd700;
+            text-shadow: 3px 3px 0 #000; 
+            pointer-events: none;
+        }
+        #mute-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 44px;
+            height: 44px;
+            cursor: pointer;
+            pointer-events: auto; 
+            z-index: 100;
+            background: rgba(0,0,0,0.6);
+            border: 3px solid #ffd700;
+            padding: 8px;
+            box-shadow: 4px 4px 0 #000;
+            box-sizing: border-box;
+        }
+        #mute-btn svg {
+            width: 100%;
+            height: 100%;
+            fill: #ffd700;
+            display: block;
+            pointer-events: none; 
+        }
+        .message-box {
+            background: rgba(0, 0, 0, 0.95);
+            padding: 25px;
+            border: 4px solid #ffd700;
+            box-shadow: 8px 8px 0 #000; 
+            color: white;
+            pointer-events: auto; 
+            cursor: pointer;
+            z-index: 50;
+            max-width: 85%;
+            width: 320px;
+        }
+        h1 {
+            margin: 0 0 20px 0;
+            font-size: 1.2rem;
+            color: #ffd700;
+            text-transform: uppercase;
+            line-height: 1.5;
+        }
+        p {
+            font-size: 0.7rem;
+            margin: 10px 0;
+            line-height: 1.6;
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div id="score-display">0</div>
+        
+        <div id="mute-btn">
+            <svg id="icon-sound-off" viewBox="0 0 24 24" class="hidden">
+                 <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73 4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+            </svg>
+            <svg id="icon-sound-on" viewBox="0 0 24 24">
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+            </svg>
+        </div>
+        
+        <div id="start-screen" class="message-box">
+            <h1>The Duck Pond</h1>
+            <p>HIGH ROLLER TABLE</p>
+            <p style="color: #aaa; margin-top: 20px;">TAP OR SPACE TO JUMP</p>
+            <p style="margin-top: 20px; color: #ffd700;">> INSERT COIN <</p>
+        </div>
+
+        <div id="game-over-screen" class="message-box hidden">
+            <h1 style="color: #ff4444;">BUSTED!</h1>
+            <p>SCORE: <span id="final-score">0</span></p>
+            <p>BEST:  <span id="best-score">0</span></p>
+            <p style="margin-top: 20px; color: #ffd700;">> TRY AGAIN <</p>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // --- Retro Setup ---
+        const vCanvas = document.createElement('canvas');
+        const vCtx = vCanvas.getContext('2d');
+        const TARGET_HEIGHT = 224; 
+        let V_WIDTH = 0;
+        let V_HEIGHT = TARGET_HEIGHT;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const isPortrait = window.innerHeight > window.innerWidth;
+
+            if (isPortrait) {
+                const TARGET_WIDTH = 256;
+                const scale = window.innerWidth / TARGET_WIDTH;
+                V_WIDTH = TARGET_WIDTH;
+                V_HEIGHT = Math.ceil(window.innerHeight / scale);
+            } else {
+                const scale = window.innerHeight / TARGET_HEIGHT;
+                V_HEIGHT = TARGET_HEIGHT;
+                V_WIDTH = Math.ceil(window.innerWidth / scale);
+            }
+
+            vCanvas.width = V_WIDTH;
+            vCanvas.height = V_HEIGHT;
+            ctx.imageSmoothingEnabled = false;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+        
+        // UI Elements
+        const scoreDisplay = document.getElementById('score-display');
+        const muteBtn = document.getElementById('mute-btn');
+        const iconSoundOn = document.getElementById('icon-sound-on');
+        const iconSoundOff = document.getElementById('icon-sound-off');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScoreEl = document.getElementById('final-score');
+        const bestScoreEl = document.getElementById('best-score');
+
+        // --- Audio System ---
+        const AudioSys = {
+            ctx: null, isMuted: true, isPlaying: false, 
+            baseTempo: 125, // "Casino Dash" Tempo
+            tempo: 125, 
+            nextNoteTime: 0, noteIndex: 0, lookahead: 25.0, scheduleAheadTime: 0.1, timerID: null, noiseBuffer: null,
+            
+            // Frequencies
+            notes: { 
+                'C3': 130.81, 'D3': 146.83, 'E3': 164.81, 'F3': 174.61, 'G3': 196.00, 'G#3': 207.65, 'A3': 220.00, 'A#3': 233.08, 'B3': 246.94,
+                'C4': 261.63, 'C#4': 277.18, 'D4': 293.66, 'D#4': 311.13, 'E4': 329.63, 'F4': 349.23, 'F#4': 369.99, 'G4': 392.00, 'G#4': 415.30, 'A4': 440.00, 'A#4': 466.16, 'B4': 493.88,
+                'C5': 523.25, 'C#5': 554.37, 'D5': 587.33, 'E5': 659.25, 'F5': 698.46, 'F#5': 739.99, 'G5': 783.99, 'A5': 880.00, 'A#5': 932.33, 'B5': 987.77,
+                'C6': 1046.50, 'E6': 1318.51
+            },
+
+            // --- The "High Roller" Theme ---
+            // Distinctly NOT Mario. Uses a bouncy walking bass and casino-style riff.
+            patterns: [
+                // 1. Theme A: Walking the Floor
+                {
+                    melody: ['C5', null, 'G4', 'E4', 'A4', null, 'G4', null, 'C5', 'G4', 'E5', 'G5', 'A5', 'G5', 'E5', 'C5'],
+                    bass:   ['C3', null, 'C3', null, 'E3', null, 'E3', null, 'G3', null, 'G3', null, 'A3', null, 'A3', null]
+                },
+                // 2. Theme B: Rolling the Dice (Syncopated)
+                {
+                    melody: ['F4', 'A4', 'C5', null, 'F5', 'E5', 'D5', 'C5', 'G4', 'B4', 'D5', null, 'G5', 'F5', 'E5', 'D5'],
+                    bass:   ['F3', null, 'F3', null, 'A3', null, 'A3', null, 'G3', null, 'G3', null, 'B3', null, 'B3', null]
+                },
+                // 3. Theme C: The Jackpot Build-up
+                {
+                    melody: ['E5', 'C5', 'G4', 'C5', 'F5', 'C5', 'A4', 'C5', 'F#5', 'D5', 'A4', 'D5', 'G5', 'E5', 'B4', 'G5'],
+                    bass:   ['C3', 'G3', 'C3', 'G3', 'F3', 'C4', 'F3', 'C4', 'D3', 'A3', 'D3', 'A3', 'G3', 'D4', 'G3', 'D4']
+                },
+                // 4. Theme D: Resolution
+                {
+                    melody: ['C6', null, 'G5', null, 'E5', null, 'C5', null, 'C5', 'D5', 'E5', 'F5', 'F#5', 'G5', 'A5', 'B5'],
+                    bass:   ['C3', null, 'G3', null, 'C3', null, 'G3', null, 'C3', 'D3', 'E3', 'F3', 'F#3', 'G3', 'A3', 'B3']
+                }
+            ],
+            
+            currentPatternIndex: 0,
+            patternStep: 0,
+
+            init: function() { if (!this.ctx) { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.createNoiseBuffer(); } },
+            createNoiseBuffer: function() { const bufferSize = this.ctx.sampleRate * 2; const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate); const data = buffer.getChannelData(0); for (let i = 0; i < bufferSize; i++) { data[i] = Math.random() * 2 - 1; } this.noiseBuffer = buffer; },
+            
+            toggleMute: function() { 
+                this.init(); 
+                if (this.ctx && this.ctx.state === 'suspended') { this.ctx.resume(); } 
+                this.isMuted = !this.isMuted; 
+                
+                if (this.isMuted) {
+                    iconSoundOn.classList.add('hidden');
+                    iconSoundOff.classList.remove('hidden');
+                    this.isPlaying = false; 
+                    clearTimeout(this.timerID);
+                } else {
+                    iconSoundOn.classList.remove('hidden');
+                    iconSoundOff.classList.add('hidden');
+                    if (!this.isPlaying) { 
+                        this.isPlaying = true; 
+                        this.nextNoteTime = this.ctx.currentTime; 
+                        this.scheduler(); 
+                    }
+                }
+            },
+            
+            resetMusic: function() { 
+                this.patternStep = 0;
+                this.currentPatternIndex = 0; 
+                this.tempo = this.baseTempo;
+            },
+
+            playTone: function(freq, type, duration, time, vol) {
+                if (!freq) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(vol, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + duration * 0.9);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(time);
+                osc.stop(time + duration);
+            },
+
+            scheduleNote: function(step, time) {
+                const noteLen = 0.22 * (125 / this.tempo); 
+                const pat = this.patterns[this.currentPatternIndex];
+                
+                const melodyNote = pat.melody[step];
+                if (melodyNote && this.notes[melodyNote]) {
+                    this.playTone(this.notes[melodyNote], 'square', noteLen, time, 0.08);
+                }
+
+                const bassNote = pat.bass[step];
+                if (bassNote && this.notes[bassNote]) {
+                    this.playTone(this.notes[bassNote], 'triangle', noteLen * 1.5, time, 0.15);
+                }
+            },
+
+            nextNote: function() {
+                const secondsPerBeat = 60.0 / this.tempo;
+                const sixteenthNoteTime = secondsPerBeat / 4; 
+                this.nextNoteTime += sixteenthNoteTime; 
+                this.patternStep++;
+                if (this.patternStep === 16) {
+                    this.patternStep = 0;
+                    this.currentPatternIndex++;
+                    if (this.currentPatternIndex >= this.patterns.length) {
+                        this.currentPatternIndex = 0;
+                    }
+                }
+            },
+
+            scheduler: function() {
+                if (this.isMuted) return;
+                while (this.nextNoteTime < this.ctx.currentTime + this.scheduleAheadTime) {
+                    this.scheduleNote(this.patternStep, this.nextNoteTime);
+                    this.nextNote();
+                }
+                this.timerID = setTimeout(() => this.scheduler(), this.lookahead);
+            },
+            
+            // SFX
+            flapSound: function() { 
+                if (this.isMuted || !this.ctx) return; 
+                const source = this.ctx.createBufferSource(); source.buffer = this.noiseBuffer; const gain = this.ctx.createGain(); const filter = this.ctx.createBiquadFilter(); 
+                filter.type = "lowpass"; filter.frequency.setValueAtTime(1000, this.ctx.currentTime); filter.frequency.exponentialRampToValueAtTime(100, this.ctx.currentTime + 0.15); 
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15); 
+                source.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination); source.start(); 
+            },
+            
+            quackSound: function() { 
+                if (this.isMuted || !this.ctx) return; 
+                const osc = this.ctx.createOscillator(); const gain = this.ctx.createGain(); const filter = this.ctx.createBiquadFilter(); 
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(400, this.ctx.currentTime); osc.frequency.linearRampToValueAtTime(200, this.ctx.currentTime + 0.3); 
+                filter.type = 'bandpass'; filter.Q.value = 1; filter.frequency.setValueAtTime(800, this.ctx.currentTime); filter.frequency.linearRampToValueAtTime(1200, this.ctx.currentTime + 0.1); filter.frequency.linearRampToValueAtTime(600, this.ctx.currentTime + 0.3); 
+                gain.gain.setValueAtTime(0.4, this.ctx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3); 
+                osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination); osc.start(); osc.stop(this.ctx.currentTime + 0.3); 
+            },
+            
+            cardSound: function() { 
+                if (this.isMuted || !this.ctx) return; 
+                const source = this.ctx.createBufferSource(); source.buffer = this.noiseBuffer; const gain = this.ctx.createGain(); const filter = this.ctx.createBiquadFilter(); 
+                filter.type = "highpass"; filter.frequency.value = 2000; 
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime); gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.1); 
+                source.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination); source.start(); 
+            },
+
+            // --- KA-CHING (Cash Sound) ---
+            cashSound: function() {
+                if (this.isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                // Double chime (B5 -> E6) for a classic coin pickup sound
+                this.playTone(987.77, 'sine', 0.1, t, 0.15); // B5
+                this.playTone(1318.51, 'sine', 0.4, t + 0.08, 0.15); // E6
+            }
+        };
+        
+        // Initialize Icon State
+        iconSoundOn.classList.add('hidden');
+        iconSoundOff.classList.remove('hidden');
+
+        // Game State
+        let frames = 0;
+        let score = 0;
+        let bestScore = localStorage.getItem('duckPondBest') || 0;
+        let isGameOver = false;
+        let isPlaying = false;
+
+        // --- Improved Input Handling ---
+        function startGameInteraction() {
+            if (AudioSys.ctx && AudioSys.ctx.state === 'suspended') AudioSys.ctx.resume(); 
+            else if (!AudioSys.ctx) AudioSys.init();
+            if (!isPlaying && !isGameOver) { startGame(); } 
+            else if (isGameOver) { resetGame(); } 
+            else { duck.flap(); }
+        }
+
+        muteBtn.addEventListener('click', (e) => { e.stopPropagation(); AudioSys.toggleMute(); });
+        startScreen.addEventListener('click', (e) => { e.stopPropagation(); startGameInteraction(); });
+        gameOverScreen.addEventListener('click', (e) => { e.stopPropagation(); startGameInteraction(); });
+        canvas.addEventListener('mousedown', (e) => { startGameInteraction(); });
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); startGameInteraction(); }, {passive: false});
+        window.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); startGameInteraction(); } });
+
+        // --- Game Objects ---
+
+        const duck = {
+            x: 30, y: 112, width: 12, height: 10, radius: 5,
+            velocity: 0, gravity: 0.12, jumpStrength: -2.8, rotation: 0,
+            draw: function() {
+                vCtx.save();
+                vCtx.translate(Math.round(this.x), Math.round(this.y));
+                this.rotation = Math.min(Math.PI / 8, Math.max(-Math.PI / 8, (this.velocity * 0.1)));
+                vCtx.rotate(this.rotation);
+                // Pixel Art Duck
+                vCtx.fillStyle = '#FFFFFF'; vCtx.fillRect(-6, -4, 12, 8); 
+                vCtx.fillRect(-2, -7, 6, 4); vCtx.fillStyle = '#FFA500'; vCtx.fillRect(4, -5, 4, 3);   
+                vCtx.fillStyle = '#000'; vCtx.fillRect(2, -6, 1, 1); vCtx.fillStyle = '#EEE'; vCtx.fillRect(-4, -2, 4, 3);  
+                // Top Hat
+                vCtx.fillStyle = '#111'; vCtx.fillRect(0, -9, 6, 2); vCtx.fillRect(1, -13, 4, 4); 
+                vCtx.fillStyle = '#C00'; vCtx.fillRect(1, -10, 4, 1); 
+                // Bow Tie
+                vCtx.fillStyle = '#000'; vCtx.fillRect(0, -2, 4, 2);
+                vCtx.restore();
+            },
+            update: function() {
+                this.velocity += this.gravity; this.y += this.velocity;
+                const floorY = V_HEIGHT - 10;
+                if (this.y + this.height/2 >= floorY) { this.y = floorY - this.height/2; gameOver(); }
+                if (this.y - this.height/2 <= 0) { this.y = this.height/2; this.velocity = 0; }
+            },
+            flap: function() { this.velocity = this.jumpStrength; AudioSys.flapSound(); }
+        };
+
+        const obstacles = {
+            list: [], gapSize: 45, width: 18, dx: 1.5,
+            chipStyles: [{ base: '#b71c1c', spot: '#ffffff' }, { base: '#1b5e20', spot: '#ffc107' }, { base: '#0d47a1', spot: '#e1f5fe' }, { base: '#212121', spot: '#f44336' }, { base: '#4a148c', spot: '#ffd700' }],
+            draw: function() {
+                for (let i = 0; i < this.list.length; i++) {
+                    let p = this.list[i];
+                    this.drawChipStack(p.x, 0, this.width, p.top, p.styleIndex);
+                    this.drawChipStack(p.x, V_HEIGHT - p.bottom, this.width, p.bottom, p.styleIndex);
+                }
+            },
+            drawChipStack: function(x, y, w, h, styleIdx) {
+                const chipHeight = 5; const chipsCount = Math.ceil(h / chipHeight); const style = this.chipStyles[styleIdx];
+                vCtx.save(); vCtx.beginPath(); vCtx.rect(Math.round(x), Math.round(y), w, h); vCtx.clip();
+                for(let i=0; i<chipsCount; i++) {
+                    let cy = (y === 0) ? h - (i+1)*chipHeight : y + i*chipHeight; cy = Math.round(cy); const cx = Math.round(x);
+                    vCtx.fillStyle = style.base; vCtx.fillRect(cx, cy, w, chipHeight);
+                    vCtx.fillStyle = style.spot; vCtx.fillRect(cx + 2, cy, 3, chipHeight); vCtx.fillRect(cx + w/2 - 1, cy, 3, chipHeight); vCtx.fillRect(cx + w - 5, cy, 3, chipHeight);
+                    vCtx.fillStyle = 'rgba(0,0,0,0.3)'; vCtx.fillRect(cx, cy + chipHeight - 1, w, 1);
+                }
+                vCtx.strokeStyle = '#000'; vCtx.lineWidth = 1; vCtx.strokeRect(Math.round(x)+0.5, Math.round(y)+0.5, w-1, h-1); vCtx.restore();
+            },
+            update: function() {
+                if (frames % 90 === 0) { 
+                    const minHeight = 20; const availableSpace = V_HEIGHT - this.gapSize - (minHeight * 2) - 10; 
+                    const randomY = Math.random() * availableSpace;
+                    this.list.push({ x: V_WIDTH, top: minHeight + randomY, bottom: V_HEIGHT - 10 - (minHeight + randomY + this.gapSize), passed: false, styleIndex: Math.floor(Math.random() * this.chipStyles.length) });
+                }
+                for (let i = 0; i < this.list.length; i++) {
+                    let p = this.list[i]; p.x -= this.dx;
+                    if (duck.x + duck.width/2 > p.x && duck.x - duck.width/2 < p.x + this.width) {
+                        if (duck.y - duck.height/2 < p.top || duck.y + duck.height/2 > V_HEIGHT - 10 - p.bottom) { gameOver(); }
+                    }
+                    if (p.x + this.width < duck.x && !p.passed) { 
+                        score++; 
+                        scoreDisplay.innerText = score; 
+                        p.passed = true; 
+                        AudioSys.cashSound(); // Trigger Cash Sound Here
+                    }
+                }
+                if (this.list.length && this.list[0].x < -this.width) this.list.shift();
+            }
+        };
+
+        const enemies = {
+            list: [],
+            draw: function() {
+                for(let e of this.list) {
+                    vCtx.save(); vCtx.translate(Math.round(e.x), Math.round(e.y));
+                    vCtx.fillStyle = '#FFF'; vCtx.fillRect(0, 0, 14, 20); vCtx.strokeStyle = '#000'; vCtx.lineWidth = 1; vCtx.strokeRect(0.5, 0.5, 13, 19);
+                    vCtx.fillStyle = (e.suit === 'heart' || e.suit === 'diamond') ? '#C00' : '#000';
+                    vCtx.font = '8px "Press Start 2P"'; vCtx.textAlign = 'center'; vCtx.textBaseline = 'middle'; vCtx.fillText('A', 7, 7);
+                    let symbol = e.suit === 'heart' ? '♥' : e.suit === 'diamond' ? '♦' : e.suit === 'spade' ? '♠' : '♣';
+                    vCtx.font = '10px monospace'; vCtx.fillText(symbol, 7, 15); vCtx.restore();
+                }
+            },
+            update: function() {
+                if (score > 2 && frames % 150 === 0) {
+                     const suits = ['heart', 'diamond', 'spade', 'club'];
+                     this.list.push({ x: V_WIDTH, y: Math.random() * (V_HEIGHT - 50) + 20, suit: suits[Math.floor(Math.random() * suits.length)], speed: 0.8 + Math.random() * 0.5 });
+                     AudioSys.cardSound(); 
+                }
+                for (let i = 0; i < this.list.length; i++) {
+                    let e = this.list[i]; e.x -= e.speed;
+                    let dx = duck.x - (e.x + 7); let dy = duck.y - (e.y + 10);
+                    if (Math.sqrt(dx*dx + dy*dy) < duck.radius + 7) gameOver();
+                }
+                if (this.list.length && this.list[0].x < -20) this.list.shift();
+            }
+        };
+
+        const background = {
+            stars: [],
+            init: function() {
+                this.stars = []; const starCount = Math.floor(V_WIDTH / 10); 
+                for(let i=0; i<starCount; i++) {
+                    this.stars.push({ x: Math.random() * V_WIDTH, y: Math.random() * V_HEIGHT, blinkSpeed: 0.05 + Math.random() * 0.1, alpha: Math.random(), direction: 1 });
+                }
+            },
+            draw: function() {
+                vCtx.fillStyle = '#220a33'; vCtx.fillRect(0,0, V_WIDTH, V_HEIGHT);
+                vCtx.fillStyle = '#FFF';
+                for(let s of this.stars) {
+                    s.alpha += s.blinkSpeed * s.direction; if(s.alpha >= 1 || s.alpha <= 0.2) s.direction *= -1;
+                    vCtx.globalAlpha = Math.max(0, Math.min(1, s.alpha)); vCtx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+                }
+                vCtx.globalAlpha = 1;
+                vCtx.fillStyle = '#004d40'; vCtx.fillRect(0, V_HEIGHT - 10, V_WIDTH, 10); vCtx.fillStyle = '#5d4037'; vCtx.fillRect(0, V_HEIGHT - 10, V_WIDTH, 2);
+            },
+            update: function() { for(let s of this.stars) { if(s.x > V_WIDTH) s.x = 0; } }
+        };
+
+        function startGame() {
+            isPlaying = true; isGameOver = false; score = 0;
+            scoreDisplay.innerText = '0';
+            scoreDisplay.classList.remove('hidden'); startScreen.classList.add('hidden'); gameOverScreen.classList.add('hidden');
+            duck.y = V_HEIGHT / 2; duck.velocity = 0;
+            obstacles.list = []; enemies.list = []; frames = 0;
+            background.init(); AudioSys.resetMusic(); loop();
+        }
+
+        function gameOver() {
+            if (!isGameOver) AudioSys.quackSound();
+            isGameOver = true; isPlaying = false;
+            if (score > bestScore) { bestScore = score; localStorage.setItem('duckPondBest', bestScore); }
+            finalScoreEl.innerText = score; bestScoreEl.innerText = bestScore;
+            scoreDisplay.classList.add('hidden'); gameOverScreen.classList.remove('hidden');
+        }
+
+        function resetGame() { startGame(); }
+
+        function loop() {
+            if (!isPlaying) return;
+            frames++;
+            duck.update(); obstacles.update(); enemies.update(); background.update();
+            vCtx.clearRect(0, 0, V_WIDTH, V_HEIGHT);
+            background.draw(); obstacles.draw(); enemies.draw(); duck.draw();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const scaleX = canvas.width / V_WIDTH; const scaleY = canvas.height / V_HEIGHT;
+            ctx.drawImage(vCanvas, 0, 0, V_WIDTH, V_HEIGHT, 0, 0, V_WIDTH * scaleX, V_HEIGHT * scaleY);
+            requestAnimationFrame(loop);
+        }
+
+        // Initialize
+        resize(); background.init(); background.draw(); duck.y = V_HEIGHT / 2; duck.draw();
+        const scaleX = canvas.width / V_WIDTH; const scaleY = canvas.height / V_HEIGHT;
+        ctx.drawImage(vCanvas, 0, 0, V_WIDTH, V_HEIGHT, 0, 0, V_WIDTH * scaleX, V_HEIGHT * scaleY);
+
+    </script>
+</body>
+</html>
